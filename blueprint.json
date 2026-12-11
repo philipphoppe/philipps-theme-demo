@@ -1,0 +1,85 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"meta": {
+		"title": "Philipps Theme – Demo",
+		"description": "WordPress mit Philipps Theme, Slim SEO, Subtle Icons und Contact Form 7, Startseite und Styleguide fertig angelegt.",
+		"author": "Philipp Hoppe"
+	},
+	"landingPage": "/",
+	"login": true,
+	"preferredVersions": {
+		"php": "8.3",
+		"wp": "latest"
+	},
+	"steps": [
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "wordpress.org/plugins",
+				"slug": "contact-form-7"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "wordpress.org/plugins",
+				"slug": "slim-seo"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "wordpress.org/plugins",
+				"slug": "subtle-icons"
+			},
+			"options": {
+				"activate": false
+			}
+		},
+		{
+			"step": "setSiteLanguage",
+			"language": "de_DE"
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "contact-form-7/wp-contact-form-7.php"
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "slim-seo/slim-seo.php"
+		},
+		{
+			"step": "activatePlugin",
+			"pluginPath": "subtle-icons/subtle-icons.php"
+		},
+		{
+			"step": "installTheme",
+			"themeData": {
+				"resource": "url",
+				"url": "https://raw.githubusercontent.com/philipphoppe/philipps-theme-demo/main/philipps-theme.zip"
+			},
+			"options": {
+				"activate": true
+			}
+		},
+		{
+			"step": "setSiteOptions",
+			"options": {
+				"blogname": "Deine Website",
+				"blogdescription": "Demo mit Philipps Theme",
+				"timezone_string": "Europe/Berlin",
+				"permalink_structure": "/%postname%/"
+			}
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php\nrequire '/wordpress/wp-load.php';\nwp_set_current_user( 1 );\nkses_remove_filters();\n\n// Pattern-Verweise (wp:pattern) rekursiv durch den Inhalt der Patterns ersetzen.\n$registry = WP_Block_Patterns_Registry::get_instance();\n$resolve = function ( $content ) use ( &$resolve, $registry ) {\n\treturn preg_replace_callback( '/<!-- wp:pattern \\{\"slug\":\"([^\"]+)\"\\} \\/-->/', function ( $m ) use ( &$resolve, $registry ) {\n\t\t$pattern = $registry->get_registered( $m[1] );\n\t\treturn $pattern ? $resolve( $pattern['content'] ) : '';\n\t}, $content );\n};\n$get = function ( $slug ) use ( $registry ) {\n\t$pattern = $registry->get_registered( $slug );\n\tif ( ! $pattern ) {\n\t\tthrow new Exception( 'Pattern ' . $slug . ' nicht gefunden.' );\n\t}\n\treturn $pattern['content'];\n};\n\n// Startseite: Pattern Startseite mit nur einem Intro (die Vorlage bietet drei zur Auswahl).\n$home = $get( 'philipps-theme/homepage' );\n$home = str_replace( array( '<!-- wp:pattern {\"slug\":\"philipps-theme/intro-background-columns\"} /-->', '<!-- wp:pattern {\"slug\":\"philipps-theme/intro-two-columns\"} /-->' ), '', $home );\n$home = $resolve( $home );\n\n// Das Standard-Formular von Contact Form 7 in den Kontakt-Block eintragen.\n$forms = get_posts( array( 'post_type' => 'wpcf7_contact_form', 'numberposts' => 1 ) );\nif ( $forms ) {\n\t$form = $forms[0];\n\t$hash = substr( (string) get_post_meta( $form->ID, '_hash', true ), 0, 7 );\n\t$attrs = array( 'id' => $form->ID, 'title' => $form->post_title );\n\tif ( $hash ) {\n\t\t$attrs['hash'] = $hash;\n\t}\n\t$home = str_replace(\n\t\tarray( '<!-- wp:contact-form-7/contact-form-selector {\"id\":null} -->', '[contact-form-7]' ),\n\t\tarray( '<!-- wp:contact-form-7/contact-form-selector ' . wp_json_encode( $attrs ) . ' -->', '[contact-form-7 id=\"' . ( $hash ? $hash : $form->ID ) . '\" title=\"' . esc_attr( $form->post_title ) . '\"]' ),\n\t\t$home\n\t);\n}\n\n// Seiten anlegen.\n$page = function ( $title, $slug, $content, $template = '' ) {\n\t$args = array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => $title, 'post_name' => $slug, 'post_content' => $content );\n\tif ( $template ) {\n\t\t$args['page_template'] = $template;\n\t}\n\treturn wp_insert_post( wp_slash( $args ) );\n};\n$platzhalter = '<!-- wp:paragraph --><p>Platzhalter für die Demo, kein echter Rechtstext.</p><!-- /wp:paragraph -->';\n$front = $page( 'Startseite', 'startseite', $home, 'page-no-title' );\n$page( 'Styleguide', 'styleguide', $resolve( $get( 'philipps-theme/styleguide' ) ), 'page-no-title' );\n$page( 'Impressum', 'impressum', $platzhalter );\n$page( 'Datenschutzerklärung', 'datenschutzerklaerung', $platzhalter );\n\nupdate_option( 'show_on_front', 'page' );\nupdate_option( 'page_on_front', $front );\nflush_rewrite_rules();\n"
+		}
+	]
+}
